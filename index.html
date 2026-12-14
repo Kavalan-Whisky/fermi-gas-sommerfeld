@@ -1,0 +1,246 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>費米氣體與索末菲展開 Fermi Gas &amp; Sommerfeld Expansion</title>
+<style>
+:root{--bg:#0a1414;--card:#122222;--card2:#173030;--ink:#e6f4f1;--mut:#93b8b0;--acc:#ffd166;--acc2:#4fe3c1;--acc3:#ff8fa3;--line:#234545}
+*{box-sizing:border-box}body{margin:0;font-family:system-ui,-apple-system,"Noto Sans TC","PingFang TC",sans-serif;background:radial-gradient(1000px 500px at 85% -10%,#17403c 0,var(--bg) 55%);color:var(--ink);line-height:1.55}
+.wrap{max-width:1080px;margin:0 auto;padding:20px 16px 40px}
+h1{font-size:clamp(1.5rem,4.5vw,2.3rem);margin:.2em 0 .1em}h1 .en{color:var(--acc);font-size:.55em;display:block;letter-spacing:.04em}
+.sub{color:var(--mut);margin:.2em 0 1em}.grid{display:grid;grid-template-columns:1fr;gap:14px}@media(min-width:860px){.grid{grid-template-columns:320px 1fr}}
+.card{background:linear-gradient(180deg,var(--card2),var(--card));border:1px solid var(--line);border-radius:14px;padding:16px;box-shadow:0 8px 24px rgba(0,0,0,.35)}
+canvas{width:100%;height:auto;display:block;background:#081717;border-radius:10px;border:1px solid var(--line)}
+label{display:block;margin:14px 0 4px;font-weight:600}label span{float:right;color:var(--acc);font-variant-numeric:tabular-nums}
+input[type=range]{width:100%;accent-color:var(--acc)}
+.btns{display:flex;flex-wrap:wrap;gap:8px;margin:14px 0 4px}
+button{background:#1d4040;color:var(--ink);border:1px solid var(--line);border-radius:999px;padding:8px 14px;cursor:pointer;font-size:.95rem}
+button:hover{background:#265252}button.primary{background:var(--acc);color:#231600;border-color:transparent;font-weight:700}
+.stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:10px;margin-top:12px}
+.stat{background:#0a1f1f;border:1px solid var(--line);border-radius:10px;padding:10px}.stat b{display:block;font-size:1.12rem;color:var(--acc2);font-variant-numeric:tabular-nums}.stat small{color:var(--mut)}
+.legend{font-size:.9rem;color:var(--mut);margin-top:8px}.sw{display:inline-block;width:22px;height:3px;vertical-align:middle;margin:0 4px 2px 10px}
+.eq{font-family:Georgia,serif;background:#0a1f1f;border:1px solid var(--line);border-radius:10px;padding:10px 14px;overflow-x:auto;white-space:nowrap}
+footer{color:var(--mut);font-size:.85rem;border-top:1px solid var(--line);margin-top:22px;padding-top:12px}
+</style>
+</head>
+<body>
+<div class="wrap">
+<h1>費米氣體與索末菲展開<span class="en">FERMI GAS &amp; SOMMERFELD EXPANSION</span></h1>
+<p class="sub">三維理想費米氣體：以<b>數值費米–狄拉克積分</b>（自適應 Simpson）與求根法解化學勢 μ(T)，計算內能、簡併壓與熱容量，並與低溫<b>索末菲展開</b>（近似）對照。單位：E<sub>F</sub>=k<sub>B</sub>T<sub>F</sub>=1，t=T/T<sub>F</sub>。</p>
+<div class="grid">
+<section class="card">
+<h2>控制</h2>
+<label>約化溫度 t = T/T<sub>F</sub> <span id="tVal"></span></label>
+<input id="t" type="range" min="-2.3" max="0.48" step="0.01" value="-1">
+<label>費米能量 E<sub>F</sub>（eV，換算顯示用） <span id="efVal"></span></label>
+<input id="ef" type="range" min="0.1" max="10" step="0.1" value="7">
+<div class="btns">
+<button data-preset="metal">金屬電子 t≈0.004</button>
+<button data-preset="cold">超冷原子 t=0.1</button>
+<button data-preset="cross">μ 過零 t≈1</button>
+<button data-preset="classical">古典極限 t=3</button>
+</div>
+<p class="eq">∫₀^∞ √ε f(ε)dε = 2/3， f=1/(e<sup>(ε−μ)/t</sup>+1)</p>
+<p class="eq">μ/E<sub>F</sub> ≈ 1 − (π²/12)t² − (π⁴/80)t⁴（索末菲近似）</p>
+<p>低溫時只有費米面附近 ~k<sub>B</sub>T 寬的電子能被熱激發，C<sub>V</sub>∝T；T=0 仍有簡併壓 PV/(NE<sub>F</sub>)=2/5。高溫（t≫1）回到古典理想氣體 U→(3/2)Nk<sub>B</sub>T、μ 變負。</p>
+<p id="regime"></p>
+</section>
+<section class="card">
+<canvas id="plot" width="720" height="400"></canvas>
+<div class="legend"><span class="sw" style="background:#ffd166"></span>μ/E<sub>F</sub>（數值）<span class="sw" style="background:#ff8fa3"></span>索末菲 μ（近似）<span class="sw" style="background:#4fe3c1"></span>U/(NE<sub>F</sub>)<span class="sw" style="background:#7ab8ff"></span>C<sub>V</sub>/(Nk<sub>B</sub>)</div>
+<canvas id="dist" width="720" height="220" style="margin-top:12px"></canvas>
+<div class="legend">佔據數 f(ε)（黃）與態密度加權 √ε·f(ε)（綠，示意縮放）；虛線為 ε=E<sub>F</sub></div>
+<div class="stats">
+<div class="stat"><small>μ / E<sub>F</sub>（數值）</small><b id="sMu">—</b></div>
+<div class="stat"><small>μ 索末菲（近似）</small><b id="sMuS">—</b></div>
+<div class="stat"><small>U / (N E<sub>F</sub>)</small><b id="sU">—</b></div>
+<div class="stat"><small>PV / (N E<sub>F</sub>) 簡併壓</small><b id="sP">—</b></div>
+<div class="stat"><small>C<sub>V</sub> / (N k<sub>B</sub>)</small><b id="sCv">—</b></div>
+<div class="stat"><small>T（由 E<sub>F</sub> 換算）</small><b id="sTK">—</b></div>
+</div>
+</section>
+</div>
+<footer>免責聲明：本頁為非營利教育用途之教學模型／示意模擬。模型為三維非交互作用理想費米氣體，忽略能帶結構、電子–電子與電子–聲子交互作用；索末菲展開為低溫近似（t≪1 才可靠），數值積分與求根有有限精度，不應作為材料或實驗設計依據。</footer>
+</div>
+<script>
+'use strict';
+/* Adaptive Simpson, vector-valued integrand (array return). */
+function adaptiveSimpson(f, a, b, tol, maxDepth) {
+  const fa = f(a), fb = f(b), m = (a + b) / 2, fm = f(m);
+  const whole = fa.map((v, i) => (b - a) / 6 * (v + 4 * fm[i] + fb[i]));
+  function rec(a, b, fa, fm, fb, whole, tol, depth) {
+    const m = (a + b) / 2, lm = (a + m) / 2, rm = (m + b) / 2;
+    const flm = f(lm), frm = f(rm);
+    const left = fa.map((v, i) => (m - a) / 6 * (v + 4 * flm[i] + fm[i]));
+    const right = fm.map((v, i) => (b - m) / 6 * (v + 4 * frm[i] + fb[i]));
+    let err = 0;
+    for (let i = 0; i < whole.length; i++) err = Math.max(err, Math.abs(left[i] + right[i] - whole[i]));
+    if (depth <= 0 || err < 15 * tol) return whole.map((v, i) => v + (left[i] + right[i] - v) / 15);
+    const L = rec(a, m, fa, flm, fm, left, tol / 2, depth - 1);
+    const R = rec(m, b, fm, frm, fb, right, tol / 2, depth - 1);
+    return L.map((v, i) => v + R[i]);
+  }
+  return rec(a, b, fa, fm, fb, whole, tol, maxDepth || 24);
+}
+function occupation(eps, mu, t) {
+  if (t <= 0) return eps < mu ? 1 : eps > mu ? 0 : 0.5;
+  const z = (eps - mu) / t;
+  if (z > 60) return 0;
+  if (z < -60) return 1;
+  return 1 / (Math.exp(z) + 1);
+}
+/* Normalized Fermi-Dirac integral F_j(eta) = 1/Gamma(j+1) ∫0∞ x^j/(e^{x-eta}+1) dx */
+function gamma(z) { // Lanczos, z>0
+  const c = [0.99999999999980993, 676.5203681218851, -1259.1392167224028, 771.32342877765313,
+             -176.61502916214059, 12.507343278686905, -0.13857109526572012, 9.9843695780195716e-6, 1.5056327351493116e-7];
+  if (z < 0.5) return Math.PI / (Math.sin(Math.PI * z) * gamma(1 - z));
+  z -= 1; let x = c[0];
+  for (let i = 1; i < 9; i++) x += c[i] / (z + i);
+  const t = z + 7.5;
+  return Math.sqrt(2 * Math.PI) * Math.pow(t, z + 0.5) * Math.exp(-t) * x;
+}
+function fermiIntegral(j, eta) {
+  const hi = Math.max(eta, 0) + 50;
+  const f = x => [Math.pow(x, j) * occupation(x, eta, 1)];
+  return adaptiveSimpson(f, 0, hi, 1e-10)[0] / gamma(j + 1);
+}
+/* Moments at given mu,t: n=∫√ε f, uNum=∫ε^{3/2} f, dn/dmu. Target n=2/3. */
+function moments(mu, t) {
+  if (t <= 0) {
+    const m = Math.max(mu, 0);
+    return { n: 2 / 3 * Math.pow(m, 1.5), uNum: 2 / 5 * Math.pow(m, 2.5), dnDmu: Math.sqrt(m) };
+  }
+  const hi = Math.max(mu, 0) + 50 * t + 1e-9;
+  const f = eps => {
+    const occ = occupation(eps, mu, t), s = Math.sqrt(eps);
+    return [s * occ, eps * s * occ, s * occ * (1 - occ) / t];
+  };
+  const r = adaptiveSimpson(f, 0, hi, 1e-10);
+  return { n: r[0], uNum: r[1], dnDmu: r[2] };
+}
+function sommerfeldMu(t) { return 1 - Math.PI * Math.PI / 12 * t * t - Math.pow(Math.PI, 4) / 80 * Math.pow(t, 4); }
+function sommerfeldU(t) { return 3 / 5 + Math.PI * Math.PI / 4 * t * t - 3 * Math.pow(Math.PI, 4) / 80 * Math.pow(t, 4); }
+function sommerfeldCv(t) { return Math.PI * Math.PI / 2 * t * (1 - 3 * Math.PI * Math.PI / 10 * t * t); }
+function solveMu(t) {
+  if (t <= 0) return 1;
+  // initial guess: Sommerfeld at low t, classical at high t, blended by min
+  const classical = t * (Math.log(4 / (3 * Math.sqrt(Math.PI))) - 1.5 * Math.log(t));
+  let mu = t < 0.7 ? sommerfeldMu(t) : classical;
+  let lo = Math.min(mu, classical) - 2 - 3 * t, hi = Math.max(1, mu) + 2 * t + 0.5;
+  for (let it = 0; it < 60; it++) {
+    const m = moments(mu, t), resid = m.n - 2 / 3;
+    if (Math.abs(resid) < 1e-11) break;
+    if (resid > 0) hi = Math.min(hi, mu); else lo = Math.max(lo, mu);
+    let next = mu - resid / Math.max(m.dnDmu, 1e-12); // Newton
+    if (!(next > lo && next < hi) || !isFinite(next)) next = (lo + hi) / 2; // safeguard bisection
+    if (Math.abs(next - mu) < 1e-13) { mu = next; break; }
+    mu = next;
+  }
+  return mu;
+}
+function thermo(t, needCv) {
+  if (t <= 0) return { t: 0, mu: 1, U: 3 / 5, P: 2 / 5, Cv: 0 };
+  const mu = solveMu(t), m = moments(mu, t);
+  const U = m.uNum / (2 / 3);           // U/(N E_F)
+  const P = 2 / 3 * U;                   // PV/(N E_F) = (2/3)U/(N E_F)
+  if (needCv === false) return { t, mu, U, P, Cv: NaN, nResidual: m.n - 2 / 3 };
+  const h = Math.max(t * 1e-3, 1e-5);
+  const Up = moments(solveMu(t + h), t + h).uNum / (2 / 3);
+  const Um = t - h > 0 ? moments(solveMu(t - h), t - h).uNum / (2 / 3) : 3 / 5;
+  const Cv = (Up - Um) / ((t + h) - Math.max(t - h, 0)); // dU/dt = C_V/(N k_B)
+  return { t, mu, U, P, Cv, nResidual: m.n - 2 / 3 };
+}
+/* ---------- UI ---------- */
+const $ = id => document.getElementById(id);
+const state = { result: null, curve: [] };
+const fmt = (v, d) => v == null || !isFinite(v) ? '—' : v.toFixed(d == null ? 4 : d);
+function buildCurve() {
+  state.curve = [];
+  for (let i = 0; i <= 56; i++) {
+    const t = Math.pow(10, -2.3 + i / 56 * (0.48 + 2.3));
+    state.curve.push(thermo(t, false));
+  }
+  // C_V from differentiating U(t) along the curve (central differences)
+  const cv = state.curve;
+  for (let i = 0; i < cv.length; i++) {
+    const a = cv[Math.max(0, i - 1)], b = cv[Math.min(cv.length - 1, i + 1)];
+    cv[i].Cv = (b.U - a.U) / (b.t - a.t);
+  }
+}
+function draw() {
+  const r = state.result; if (!r) return;
+  const c = $('plot'), ctx = c && c.getContext ? c.getContext('2d') : null;
+  if (ctx) {
+    const W = c.width, H = c.height, pad = 48;
+    ctx.clearRect(0, 0, W, H);
+    const lmin = -2.3, lmax = 0.48, ymin = -1.2, ymax = 2.6;
+    const X = t => pad + (Math.log10(t) - lmin) / (lmax - lmin) * (W - 2 * pad);
+    const Y = v => H - pad - (v - ymin) / (ymax - ymin) * (H - 2 * pad);
+    ctx.strokeStyle = '#234545'; ctx.fillStyle = '#93b8b0'; ctx.font = '13px system-ui';
+    ctx.beginPath(); ctx.moveTo(pad, Y(0)); ctx.lineTo(W - pad, Y(0)); ctx.stroke();
+    [-2, -1, 0].forEach(e => ctx.fillText('10' + (e === -2 ? '⁻²' : e === -1 ? '⁻¹' : '⁰'), X(Math.pow(10, e)) - 10, H - pad + 18));
+    ctx.fillText('t = T/T_F（對數軸）', W / 2 - 60, H - 8);
+    const series = [
+      { col: '#ffd166', f: p => p.mu }, { col: '#ff8fa3', f: p => sommerfeldMu(p.t), dash: [6, 4] },
+      { col: '#4fe3c1', f: p => p.U }, { col: '#7ab8ff', f: p => p.Cv }];
+    series.forEach(s => {
+      ctx.strokeStyle = s.col; ctx.lineWidth = 2.2; ctx.setLineDash(s.dash || []); ctx.beginPath();
+      let started = false;
+      state.curve.forEach(p => {
+        const v = s.f(p); if (v < ymin - 0.3 || v > ymax + 0.3) { started = false; return; }
+        const px = X(p.t), py = Y(Math.max(ymin, Math.min(ymax, v)));
+        started ? ctx.lineTo(px, py) : ctx.moveTo(px, py); started = true;
+      }); ctx.stroke(); ctx.setLineDash([]);
+    });
+    ctx.strokeStyle = 'rgba(255,255,255,.55)'; ctx.setLineDash([3, 4]);
+    ctx.beginPath(); ctx.moveTo(X(r.t), pad - 14); ctx.lineTo(X(r.t), H - pad); ctx.stroke(); ctx.setLineDash([]);
+    ctx.fillStyle = '#ffd166'; ctx.beginPath(); ctx.arc(X(r.t), Y(Math.max(ymin, Math.min(ymax, r.mu))), 5, 0, 7); ctx.fill();
+  }
+  const c2 = $('dist'), ctx2 = c2 && c2.getContext ? c2.getContext('2d') : null;
+  if (ctx2) {
+    const W = c2.width, H = c2.height, pad = 48, emax = Math.max(2, r.mu + 6 * r.t);
+    ctx2.clearRect(0, 0, W, H);
+    const X = e => pad + e / emax * (W - 2 * pad), Y = v => H - 34 - v * (H - 60);
+    ctx2.strokeStyle = '#234545'; ctx2.fillStyle = '#93b8b0'; ctx2.font = '13px system-ui';
+    ctx2.beginPath(); ctx2.moveTo(pad, Y(0)); ctx2.lineTo(W - pad, Y(0)); ctx2.stroke();
+    ctx2.strokeStyle = 'rgba(255,255,255,.4)'; ctx2.setLineDash([3, 4]);
+    ctx2.beginPath(); ctx2.moveTo(X(1), 12); ctx2.lineTo(X(1), Y(0)); ctx2.stroke(); ctx2.setLineDash([]);
+    ctx2.fillText('ε/E_F', W - pad - 36, H - 10); ctx2.fillText('E_F', X(1) - 8, H - 16);
+    let peak = 0; for (let i = 0; i <= 200; i++) { const e = emax * i / 200; peak = Math.max(peak, Math.sqrt(e) * occupation(e, r.mu, r.t)); }
+    ctx2.strokeStyle = '#4fe3c1'; ctx2.lineWidth = 2; ctx2.beginPath();
+    for (let i = 0; i <= 240; i++) { const e = emax * i / 240, v = Math.sqrt(e) * occupation(e, r.mu, r.t) / (peak || 1); i ? ctx2.lineTo(X(e), Y(v)) : ctx2.moveTo(X(e), Y(v)); }
+    ctx2.stroke();
+    ctx2.strokeStyle = '#ffd166'; ctx2.lineWidth = 2.4; ctx2.beginPath();
+    for (let i = 0; i <= 240; i++) { const e = emax * i / 240, v = occupation(e, r.mu, r.t); i ? ctx2.lineTo(X(e), Y(v)) : ctx2.moveTo(X(e), Y(v)); }
+    ctx2.stroke();
+  }
+  const ef = +$('ef').value, kB_eV = 8.617333262e-5, TF = ef / kB_eV;
+  $('sMu').textContent = fmt(r.mu); $('sMuS').textContent = r.t < 0.6 ? fmt(sommerfeldMu(r.t)) : '—（t 太大）';
+  $('sU').textContent = fmt(r.U); $('sP').textContent = fmt(r.P); $('sCv').textContent = fmt(r.Cv);
+  $('sTK').textContent = (r.t * TF).toExponential(2) + ' K';
+  $('regime').innerHTML = r.t < 0.15 ? '<b>簡併區</b>：索末菲展開與數值解幾乎重合，C<sub>V</sub>∝T。'
+    : r.t < 1.2 ? '<b>過渡區</b>：展開開始偏離，μ 快速下降。'
+    : '<b>古典區</b>：μ&lt;0，U→(3/2)t，C<sub>V</sub>→3/2，接近 Maxwell–Boltzmann 氣體。';
+}
+function run() {
+  const t = Math.pow(10, +$('t').value);
+  $('tVal').textContent = t < 0.01 ? t.toExponential(1) : t.toFixed(3);
+  $('efVal').textContent = (+$('ef').value).toFixed(1) + ' eV';
+  state.result = thermo(t);
+  draw();
+}
+$('t').addEventListener('input', run);
+$('ef').addEventListener('input', run);
+document.querySelectorAll('[data-preset]').forEach(b => b.addEventListener('click', () => {
+  const p = b.getAttribute('data-preset');
+  $('t').value = Math.log10(p === 'metal' ? 0.004 : p === 'cold' ? 0.1 : p === 'cross' ? 1 : 3);
+  run();
+}));
+buildCurve();
+run();
+window.__app = { adaptiveSimpson, occupation, gamma, fermiIntegral, moments, solveMu, thermo,
+                 sommerfeldMu, sommerfeldU, sommerfeldCv, state };
+</script>
+</body>
+</html>
